@@ -1,0 +1,33 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Solar Panel Monitor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf8ff;color:#302942;font-family:Arial,sans-serif}header{padding:28px 5%;background:linear-gradient(110deg,#eee8ff,#ffeaf1);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}h1{margin:0;font-size:25px}header p,.muted{color:#817b91}.pill,.status{background:white;border-radius:24px;padding:9px 13px;font-size:13px}main{max-width:1050px;margin:28px auto;padding:0 18px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:15px}.card{background:white;border:1px solid #eeeaf5;border-radius:17px;padding:20px;margin-top:17px;box-shadow:0 5px 20px #33205a0a}.label{font-size:13px;color:#817b91}.value{font-size:30px;font-weight:bold;margin:12px 0 4px}.unit,.muted{font-size:13px}button{border:0;border-radius:11px;padding:11px 16px;background:#7956c9;color:white;cursor:pointer;font-weight:bold}button.alt{background:#eee8ff;color:#51399a}.actions{display:flex;gap:10px;flex-wrap:wrap}canvas{width:100%;height:190px}footer{text-align:center;color:#817b91;padding:25px;font-size:12px}
+</style></head><body><header><div><h1>☀️ Solar Panel Monitor</h1><p>Solar performance monitoring dashboard</p></div><div class="actions"><span class="pill" id="serialPill">USB Serial: Checking…</span><span class="pill" id="connection">Connecting…</span></div></header>
+<main><div class="grid">
+<div class="card"><div class="label">Panel Voltage</div><div class="value" id="voltage">--</div><div class="unit">Volts (V)</div></div>
+<div class="card"><div class="label">Panel Current</div><div class="value" id="current">--</div><div class="unit" id="currentUnit">Amperes (A)</div></div>
+<div class="card"><div class="label">Calculated Power</div><div class="value" id="power">--</div><div class="unit" id="powerUnit">Watts (W)</div></div>
+<div class="card"><div class="label">Light Level</div><div class="value" id="light">--</div><div class="unit">Sensor reading</div></div>
+<div class="card"><div class="label">Temperature</div><div class="value" id="temperature">--</div><div class="unit">°C (DHT11)</div></div>
+<div class="card"><div class="label">Humidity</div><div class="value" id="humidity">--</div><div class="unit">% (DHT11)</div></div></div>
+<div class="card"><div class="label">System condition</div><p><span class="status" id="status">Waiting for sensor</span></p><p class="muted" id="serialInfo">USB Serial: Checking status…</p><p class="muted" id="updated">No sensor reading yet.</p><div class="actions"><button onclick="refresh()">Refresh readings</button><button class="alt" onclick="demo()">Add demo reading</button></div><p class="muted">Demo values are simulated for dashboard testing only, not real sensor measurements.</p></div>
+<div class="card"><h3>Recent voltage readings</h3><canvas id="chart" width="1000" height="220"></canvas></div></main><footer></footer>
+<script>
+const el=id=>document.getElementById(id);
+function draw(rows){let c=el('chart'),x=c.getContext('2d'),w=c.width,h=c.height;x.clearRect(0,0,w,h);if(!rows.length){x.fillText('Waiting for readings…',20,30);return}let a=rows.map(r=>+r.voltage),m=Math.max(1,...a)*1.15;x.strokeStyle='#e8e1f2';for(let i=0;i<5;i++){let y=15+i*(h-35)/4;x.beginPath();x.moveTo(40,y);x.lineTo(w-10,y);x.stroke()}x.strokeStyle='#7956c9';x.lineWidth=3;x.beginPath();a.forEach((v,i)=>{let px=40+i/Math.max(1,a.length-1)*(w-55),py=h-20-v/m*(h-45);i?x.lineTo(px,py):x.moveTo(px,py)});x.stroke()}
+async function refresh(){try{let [a,b,s]=await Promise.all([fetch('/api/solar/latest'),fetch('/api/solar/readings'),fetch('/api/solar/serial-status')]);if(!a.ok||!b.ok)throw Error();let r=await a.json(),rows=await b.json();el('voltage').textContent=Number(r.voltage).toFixed(2);const currentA = Number(r.current);
+if (Math.abs(currentA) < 0.01) {
+    el('current').textContent = (currentA * 1000).toFixed(1);
+    el('currentUnit').textContent = 'Milliamps (mA)';
+} else {
+    el('current').textContent = currentA.toFixed(3);
+    el('currentUnit').textContent = 'Amperes (A)';
+};const powerW = Number(r.power);
+	if (Math.abs(powerW) < 0.01) {
+	    el('power').textContent = (powerW * 1000).toFixed(1);
+	    el('powerUnit').textContent = 'Milliwatts (mW)';
+	} else {
+	    el('power').textContent = powerW.toFixed(2);
+	    el('powerUnit').textContent = 'Watts (W)';
+	};el('light').textContent=Number(r.lightLevel).toFixed(0);el('temperature').textContent=(r.temperature!=null&&Number.isFinite(Number(r.temperature)))?Number(r.temperature).toFixed(1):'--';el('humidity').textContent=(r.humidity!=null&&Number.isFinite(Number(r.humidity)))?Number(r.humidity).toFixed(1):'--';el('status').textContent=r.status;el('updated').textContent='Last reading: '+new Date(r.timestamp).toLocaleString();if(s.ok){let st=await s.json();el('serialPill').textContent=st.connected?('● USB: '+st.portName):('○ USB: '+st.configuredPort+' waiting');el('serialInfo').textContent='USB Serial: '+st.message+(st.framesReceived?' ('+st.framesReceived+' readings received)':'');}el('connection').textContent='● Connected';draw(rows)}catch(e){el('connection').textContent='● Backend unavailable';el('serialPill').textContent='○ USB: Unavailable'}}
+async function demo(){await fetch('/api/solar/demo',{method:'POST'});refresh()}refresh();setInterval(refresh,3000);
+</script></body></html>
